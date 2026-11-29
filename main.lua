@@ -67,6 +67,8 @@ local Config = {
 	InstantInteract = false,
 	HideNameAndID = true,
 	HideOthersNames = false,
+	WindowWidth = 720,
+	WindowHeight = 520,
 	HideNameDefaultV2 = true,
 	AntiAFK = true,
 	FullBright = false,
@@ -7200,8 +7202,11 @@ end);
 	local Window = Fluent:CreateWindow({
 		Title = "StarCrow Hub",
 		SubTitle = " | Heavyweigh Fishing",
-		TabWidth = 150,
-		Size = UDim2.fromOffset(580, 460),
+		TabWidth = 160,
+		Size = UDim2.fromOffset(
+			math.clamp(tonumber(Config.WindowWidth) or 720, 460, math.max(460, (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.X or 1280) - 40)),
+			math.clamp(tonumber(Config.WindowHeight) or 520, 340, math.max(340, (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.Y or 720) - 60))
+		),
 		Acrylic = false,
 		Theme = "Amethyst",
 		MinimizeKey = Enum.KeyCode.LeftControl,
@@ -7209,6 +7214,56 @@ end);
 	pcall(function()
 		if Fluent and Fluent.GUI then
 			Fluent.GUI.DisplayOrder = 5000
+		end
+	end)
+
+	-- Luu kich thuoc menu khi nguoi dung keo chinh
+	task.spawn(function()
+		local lastW, lastH, stable = 0, 0, 0
+		while true do
+			task.wait(1.5)
+			pcall(function()
+				local root = Window.Root
+				if not root and Fluent and Fluent.GUI then
+					local bestArea = 0
+					for _, c in ipairs(Fluent.GUI:GetChildren()) do
+						if c:IsA("Frame") then
+							local area = c.AbsoluteSize.X * c.AbsoluteSize.Y
+							if area > bestArea then
+								bestArea = area
+								root = c
+							end
+						end
+					end
+				end
+				if not root or not root.Parent or not root.Visible then
+					return
+				end
+				if Window.Minimized or Window.Maximized then
+					return
+				end
+				local w = math.floor(root.AbsoluteSize.X + 0.5)
+				local h = math.floor(root.AbsoluteSize.Y + 0.5)
+				if w < 300 or h < 200 then
+					return
+				end
+				if w == lastW and h == lastH then
+					stable = stable + 1
+				else
+					lastW, lastH, stable = w, h, 0
+				end
+				if
+					stable == 1
+					and (
+						math.abs(w - (tonumber(Config.WindowWidth) or 0)) > 3
+						or math.abs(h - (tonumber(Config.WindowHeight) or 0)) > 3
+					)
+				then
+					Config.WindowWidth = w
+					Config.WindowHeight = h
+					SaveConfig()
+				end
+			end)
 		end
 	end)
 
