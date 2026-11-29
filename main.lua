@@ -66,6 +66,7 @@ local Config = {
 	WalkOnWater = false,
 	InstantInteract = false,
 	HideNameAndID = true,
+	HideOthersNames = false,
 	HideNameDefaultV2 = true,
 	AntiAFK = true,
 	FullBright = false,
@@ -111,6 +112,8 @@ local Config = {
 	AutoHopWeather = false,
 	SelectedWeather = "Thunderstorm",
 	AutoHopSacredBeast = false,
+	AutoHopTaoist = false,
+	TaoistScanSeconds = 8,
 	FilterFishEnabled = false,
 	FilterFishTarget = {},
 	BossHitDelay = 15,
@@ -8492,6 +8495,277 @@ end);
 			end,
 		})
 	end
+
+	do
+		local StarterGui = game:GetService("StarterGui")
+		local PLACEHOLDER = "Player"
+		local hiding = false
+		local conns = {}
+		local hooked = setmetatable({}, { __mode = "k" })
+		local origText = setmetatable({}, { __mode = "k" })
+		local origHum = setmetatable({}, { __mode = "k" })
+		local hiddenBills = setmetatable({}, { __mode = "k" })
+		local origPlayerList = nil
+		local nameSet = {}
+		local nameList = {}
+
+		local function escapePat(s)
+			return (string.gsub(s, "([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"))
+		end
+
+		local function rebuildNames()
+			nameSet = {}
+			nameList = {}
+			for _, pl in ipairs(Players:GetPlayers()) do
+				if pl ~= LocalPlayer then
+					for _, n in ipairs({ pl.Name, pl.DisplayName }) do
+						if n ~= "" and not nameSet[n] then
+							nameSet[n] = true
+							if #n >= 3 then
+								table.insert(nameList, n)
+							end
+						end
+					end
+				end
+			end
+		end
+
+		-- whole = true: thay ten nam giua cau (chat/CoreGui). false: chi khi ca label chinh la ten.
+		local function scrub(text, whole)
+			if typeof(text) ~= "string" or text == "" then
+				return text, false
+			end
+			local core = string.gsub(text, "^[@%[%(%s]+", "")
+			core = string.gsub(core, "[%]%)%s:]+$", "")
+			if nameSet[core] then
+				return PLACEHOLDER, true
+			end
+			if not whole then
+				return text, false
+			end
+			local changed = false
+			for _, n in ipairs(nameList) do
+				if string.find(text, n, 1, true) then
+					local new = string.gsub(text, "%f[%w_]" .. escapePat(n) .. "%f[^%w_]", PLACEHOLDER)
+					if new ~= text then
+						text = new
+						changed = true
+					end
+				end
+			end
+			return text, changed
+		end
+
+		local function handleText(obj, whole)
+			if not (obj:IsA("TextLabel") or obj:IsA("TextButton")) then
+				return
+			end
+			if hooked[obj] then
+				hooked[obj]()
+				return
+			end
+			if Fluent and Fluent.GUI and obj:IsDescendantOf(Fluent.GUI) then
+				return
+			end
+			local updating = false
+			local function apply()
+				if updating or not hiding then
+					return
+				end
+				local cur = obj.Text
+				local newT, changed = scrub(cur, whole)
+				if changed and newT ~= cur then
+					if origText[obj] == nil then
+						origText[obj] = cur
+					end
+					updating = true
+					obj.Text = newT
+					updating = false
+				end
+			end
+			hooked[obj] = apply
+			apply()
+			table.insert(conns, obj:GetPropertyChangedSignal("Text"):Connect(apply))
+		end
+
+		local function scanContainer(container, whole)
+			pcall(function()
+				local n = 0
+				for _, v in ipairs(container:GetDescendants()) do
+					if not hiding then
+						return
+					end
+					handleText(v, whole)
+					n = n + 1
+					if n % 250 == 0 then
+						task.wait()
+					end
+				end
+			end)
+		end
+
+		local function watchContainer(container, whole)
+			pcall(function()
+				table.insert(conns, container.DescendantAdded:Connect(function(v)
+					if hiding then
+						handleText(v, whole)
+					end
+				end))
+			end)
+		end
+
+		local function hideBillboard(inst)
+			if not inst:IsA("BillboardGui") then
+				return
+			end
+			if hiddenBills[inst] == nil then
+				hiddenBills[inst] = inst.Enabled
+			end
+			inst.Enabled = false
+			table.insert(conns, inst:GetPropertyChangedSignal("Enabled"):Connect(function()
+				if hiding and inst.Enabled then
+					inst.Enabled = false
+				end
+			end))
+		end
+
+		local function hideChar(char)
+			if not char then
+				return
+			end
+			task.spawn(function()
+				local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+				if hum and hiding then
+					if origHum[hum] == nil then
+						origHum[hum] = { hum.DisplayDistanceType, hum.NameDisplayDistance, hum.HealthDisplayDistance }
+					end
+					hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+					hum.NameDisplayDistance = 0
+					hum.HealthDisplayDistance = 0
+				end
+			end)
+			for _, d in ipairs(char:GetDescendants()) do
+				hideBillboard(d)
+			end
+			table.insert(conns, char.DescendantAdded:Connect(function(d)
+				if hiding then
+					hideBillboard(d)
+				end
+			end))
+		end
+
+		local function hookPlayer(pl)
+			if pl == LocalPlayer then
+				return
+			end
+			if pl.Character then
+				hideChar(pl.Character)
+			end
+			table.insert(conns, pl.CharacterAdded:Connect(function(c)
+				task.wait(0.3)
+				if hiding then
+					hideChar(c)
+				end
+			end))
+		end
+
+		local function setPlayerList(off)
+			pcall(function()
+				if off then
+					if origPlayerList == nil then
+						origPlayerList = StarterGui:GetCoreGuiEnabled(Enum.CoreGuiType.PlayerList)
+					end
+					StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+				elseif origPlayerList ~= nil then
+					StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, origPlayerList)
+					origPlayerList = nil
+				end
+			end)
+		end
+
+		local function rescanAll()
+			local pg = LocalPlayer:FindFirstChild("PlayerGui")
+			if pg then
+				scanContainer(pg, false)
+			end
+			pcall(function()
+				scanContainer(game:GetService("CoreGui"), true)
+			end)
+		end
+
+		local function ApplyHideOthers(enabled)
+			if enabled == hiding then
+				return
+			end
+			hiding = enabled
+			if enabled then
+				rebuildNames()
+				setPlayerList(true)
+				for _, pl in ipairs(Players:GetPlayers()) do
+					hookPlayer(pl)
+				end
+				table.insert(conns, Players.PlayerAdded:Connect(function(pl)
+					rebuildNames()
+					hookPlayer(pl)
+					task.spawn(rescanAll)
+				end))
+				table.insert(conns, Players.PlayerRemoving:Connect(function()
+					task.defer(rebuildNames)
+				end))
+				local pg = LocalPlayer:FindFirstChild("PlayerGui")
+				if pg then
+					watchContainer(pg, false)
+				end
+				watchContainer(game:GetService("CoreGui"), true)
+				rescanAll()
+			else
+				for _, c in ipairs(conns) do
+					pcall(function()
+						c:Disconnect()
+					end)
+				end
+				table.clear(conns)
+				table.clear(hooked)
+				for obj, orig in pairs(origText) do
+					pcall(function()
+						if obj and obj.Parent then
+							obj.Text = orig
+						end
+					end)
+				end
+				table.clear(origText)
+				for hum, o in pairs(origHum) do
+					pcall(function()
+						if hum and hum.Parent then
+							hum.DisplayDistanceType = o[1]
+							hum.NameDisplayDistance = o[2]
+							hum.HealthDisplayDistance = o[3]
+						end
+					end)
+				end
+				table.clear(origHum)
+				for gui, en in pairs(hiddenBills) do
+					pcall(function()
+						if gui and gui.Parent then
+							gui.Enabled = en
+						end
+					end)
+				end
+				table.clear(hiddenBills)
+				setPlayerList(false)
+			end
+		end
+
+		Tabs.Player:AddToggle("HideOthersNamesToggle", {
+			Title = "Hide Other Players' Names",
+			Default = Config.HideOthersNames,
+			Callback = function(Value)
+				Config.HideOthersNames = Value
+				SaveConfig()
+				task.spawn(ApplyHideOthers, Value)
+			end,
+		})
+	end
 	(function()
 		local savedUltraProps = setmetatable({}, { __mode = "k" })
 		local ultraConns = {}
@@ -10286,7 +10560,7 @@ end);
 			if hasQueuedTeleport then
 				return
 			end
-			if not (Config.AutoExe or Config.AutoHopSacredBeast or Config.AutoHopWeather) then
+			if not (Config.AutoExe or Config.AutoHopSacredBeast or Config.AutoHopWeather or Config.AutoHopTaoist) then
 				return
 			end
 			local queueFn = (syn and syn.queue_on_teleport)
@@ -10536,7 +10810,7 @@ end
 					end)
 					task.wait(5)
 					isHoppingServer = false
-					if Config.AutoHopSacredBeast or Config.AutoHopWeather then
+					if Config.AutoHopSacredBeast or Config.AutoHopWeather or Config.AutoHopTaoist then
 						DoServerHop(mode)
 					end
 				else
@@ -10982,6 +11256,122 @@ end
 					if Config.AutoHopSacredBeast and DoServerHop then
 						DoServerHop("random")
 					end
+				end
+			end)
+		end
+
+		Tabs.Server:AddSection("Taoist Hop")
+
+		do
+			local AutoHopTaoistToggleObj
+			local hopTaoistRunning = false
+
+			local function WaitTaoist(maxSec)
+				local t0 = os.clock()
+				while Config.AutoHopTaoist and (os.clock() - t0) < maxSec do
+					local ok, _, taoist = pcall(FindSpecialEntities)
+					if ok and taoist and taoist.pos then
+						return taoist
+					end
+					task.wait(0.5)
+				end
+				return nil
+			end
+
+			local function RunTaoistHop()
+				if hopTaoistRunning then
+					return
+				end
+				hopTaoistRunning = true
+				repeat
+					task.wait(0.5)
+				until game:IsLoaded() or not Config.AutoHopTaoist
+				local w0 = os.clock()
+				while Config.AutoHopTaoist and not LocalPlayer.Character and (os.clock() - w0) < 20 do
+					task.wait(0.5)
+				end
+				task.wait(2)
+				local taoist = WaitTaoist(Config.TaoistScanSeconds or 8)
+				if not Config.AutoHopTaoist then
+					hopTaoistRunning = false
+					return
+				end
+				if taoist then
+					Config.AutoHopTaoist = false
+					SaveConfig()
+					if AutoHopTaoistToggleObj then
+						pcall(function()
+							AutoHopTaoistToggleObj:SetValue(false)
+						end)
+					end
+					local isl = "Unknown"
+					pcall(function()
+						isl = tostring(GetNearestIslandName(taoist.pos))
+					end)
+					pcall(function()
+						Fluent:Notify({
+							Title = "Taoist Hop",
+							Content = "Taoist found at " .. isl .. "! Auto Hop stopped.",
+							Duration = 8,
+						})
+					end)
+					local url = Config.WebhookUrl or ""
+					if url ~= "" then
+						task.spawn(function()
+							pcall(function()
+								SendDiscordWebhook(url, "Taoist Found", "Server has Taoist!", 16776960, {
+									{ name = "Island", value = isl, inline = true },
+									{ name = "JobId", value = tostring(game.JobId), inline = false },
+								})
+							end)
+						end)
+					end
+					hopTaoistRunning = false
+					return
+				end
+				local delaySec = Config.HopBossDelay or 5
+				pcall(function()
+					Fluent:Notify({
+						Title = "Taoist Hop",
+						Content = "No Taoist here. Hopping in " .. tostring(delaySec) .. "s...",
+						Duration = 4,
+					})
+				end)
+				task.wait(delaySec)
+				hopTaoistRunning = false
+				if Config.AutoHopTaoist and DoServerHop then
+					DoServerHop("random")
+				end
+			end
+
+			AutoHopTaoistToggleObj = Tabs.Server:AddToggle("AutoHopTaoistToggle", {
+				Title = "Auto Hop Find Taoist",
+				Default = Config.AutoHopTaoist,
+				Callback = function(Value)
+					Config.AutoHopTaoist = Value
+					SaveConfig()
+					if Value then
+						task.spawn(RunTaoistHop)
+					end
+				end,
+			})
+
+			Tabs.Server:AddSlider("TaoistScanSecondsSlider", {
+				Title = "Taoist Scan Seconds",
+				Default = Config.TaoistScanSeconds or 8,
+				Min = 3,
+				Max = 20,
+				Rounding = 0,
+				Callback = function(Value)
+					Config.TaoistScanSeconds = Value
+					SaveConfig()
+				end,
+			})
+
+			task.spawn(function()
+				task.wait(3)
+				if Config.AutoHopTaoist then
+					RunTaoistHop()
 				end
 			end)
 		end
