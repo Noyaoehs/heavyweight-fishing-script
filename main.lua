@@ -115,6 +115,9 @@ local Config = {
 	SelectedWeather = "Thunderstorm",
 	AutoHopSacredBeast = false,
 	AutoHopTaoist = false,
+	AutoHopGoodPing = false,
+	MaxPingMs = 80,
+	MaxPlayersGoodPing = 10,
 	TaoistScanSeconds = 8,
 	FilterFishEnabled = false,
 	FilterFishTarget = {},
@@ -10615,7 +10618,7 @@ end);
 			if hasQueuedTeleport then
 				return
 			end
-			if not (Config.AutoExe or Config.AutoHopSacredBeast or Config.AutoHopWeather or Config.AutoHopTaoist) then
+			if not (Config.AutoExe or Config.AutoHopSacredBeast or Config.AutoHopWeather or Config.AutoHopTaoist or Config.AutoHopGoodPing) then
 				return
 			end
 			local queueFn = (syn and syn.queue_on_teleport)
@@ -10865,7 +10868,7 @@ end
 					end)
 					task.wait(5)
 					isHoppingServer = false
-					if Config.AutoHopSacredBeast or Config.AutoHopWeather or Config.AutoHopTaoist then
+					if Config.AutoHopSacredBeast or Config.AutoHopWeather or Config.AutoHopTaoist or Config.AutoHopGoodPing then
 						DoServerHop(mode)
 					end
 				else
@@ -11427,6 +11430,142 @@ end
 				task.wait(3)
 				if Config.AutoHopTaoist then
 					RunTaoistHop()
+				end
+			end)
+		end
+
+		Tabs.Server:AddSection("Good Ping Hop")
+
+		do
+			local AutoHopPingToggleObj
+			local hopPingRunning = false
+
+			local function GetPingMs()
+				local ok, v = pcall(function()
+					return game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue()
+				end)
+				if ok and tonumber(v) and tonumber(v) > 0 then
+					return tonumber(v)
+				end
+				local ok2, v2 = pcall(function()
+					return LocalPlayer:GetNetworkPing() * 1000
+				end)
+				if ok2 and tonumber(v2) and tonumber(v2) > 0 then
+					return tonumber(v2)
+				end
+				return nil
+			end
+
+			local function MeasurePing(seconds)
+				local samples = {}
+				local t0 = os.clock()
+				while Config.AutoHopGoodPing and (os.clock() - t0) < seconds do
+					local pv = GetPingMs()
+					if pv then
+						table.insert(samples, pv)
+					end
+					task.wait(0.5)
+				end
+				if #samples == 0 then
+					return nil
+				end
+				table.sort(samples)
+				return samples[math.ceil(#samples / 2)]
+			end
+
+			local function RunPingHop()
+				if hopPingRunning then
+					return
+				end
+				hopPingRunning = true
+				repeat
+					task.wait(0.5)
+				until game:IsLoaded() or not Config.AutoHopGoodPing
+				local w0 = os.clock()
+				while Config.AutoHopGoodPing and not LocalPlayer.Character and (os.clock() - w0) < 20 do
+					task.wait(0.5)
+				end
+				task.wait(4)
+				local ping = MeasurePing(6)
+				if not Config.AutoHopGoodPing then
+					hopPingRunning = false
+					return
+				end
+				local players = #Players:GetPlayers()
+				local maxPing = tonumber(Config.MaxPingMs) or 80
+				local maxPlayers = tonumber(Config.MaxPlayersGoodPing) or 10
+				if ping and ping <= maxPing and players <= maxPlayers then
+					Config.AutoHopGoodPing = false
+					SaveConfig()
+					if AutoHopPingToggleObj then
+						pcall(function()
+							AutoHopPingToggleObj:SetValue(false)
+						end)
+					end
+					pcall(function()
+						Fluent:Notify({
+							Title = "Good Ping Hop",
+							Content = "Good server! " .. tostring(math.floor(ping)) .. " ms, " .. tostring(players) .. " players. Staying here.",
+							Duration = 8,
+						})
+					end)
+					hopPingRunning = false
+					return
+				end
+				pcall(function()
+					Fluent:Notify({
+						Title = "Good Ping Hop",
+						Content = (ping and (tostring(math.floor(ping)) .. " ms") or "ping ?") .. ", " .. tostring(players) .. " players. Hopping...",
+						Duration = 4,
+					})
+				end)
+				task.wait(Config.HopBossDelay or 5)
+				hopPingRunning = false
+				if Config.AutoHopGoodPing and DoServerHop then
+					DoServerHop("low")
+				end
+			end
+
+			AutoHopPingToggleObj = Tabs.Server:AddToggle("AutoHopGoodPingToggle", {
+				Title = "Auto Hop Low Players + Good Ping",
+				Default = Config.AutoHopGoodPing,
+				Callback = function(Value)
+					Config.AutoHopGoodPing = Value
+					SaveConfig()
+					if Value then
+						task.spawn(RunPingHop)
+					end
+				end,
+			})
+
+			Tabs.Server:AddSlider("MaxPingSlider", {
+				Title = "Max Ping (ms)",
+				Default = Config.MaxPingMs or 80,
+				Min = 30,
+				Max = 250,
+				Rounding = 0,
+				Callback = function(Value)
+					Config.MaxPingMs = Value
+					SaveConfig()
+				end,
+			})
+
+			Tabs.Server:AddSlider("MaxPlayersGoodPingSlider", {
+				Title = "Max Players",
+				Default = Config.MaxPlayersGoodPing or 10,
+				Min = 1,
+				Max = 30,
+				Rounding = 0,
+				Callback = function(Value)
+					Config.MaxPlayersGoodPing = Value
+					SaveConfig()
+				end,
+			})
+
+			task.spawn(function()
+				task.wait(3)
+				if Config.AutoHopGoodPing then
+					RunPingHop()
 				end
 			end)
 		end
