@@ -7200,8 +7200,8 @@ end);
 	local Window = Fluent:CreateWindow({
 		Title = "StarCrow Hub",
 		SubTitle = " | Heavyweigh Fishing",
-		TabWidth = 130,
-		Size = UDim2.fromOffset(460, 400),
+		TabWidth = 150,
+		Size = UDim2.fromOffset(580, 460),
 		Acrylic = false,
 		Theme = "Amethyst",
 		MinimizeKey = Enum.KeyCode.LeftControl,
