@@ -113,6 +113,8 @@ local Config = {
 	SelectedWeather = "Thunderstorm",
 	AutoHopSacredBeast = false,
 	AutoHopTaoist = false,
+	AutoRecover = false,
+	StuckMinutes = 5,
 	TaoistScanSeconds = 8,
 	FilterFishEnabled = false,
 	FilterFishTarget = {},
@@ -10336,7 +10338,7 @@ end);
 			if hasQueuedTeleport then
 				return
 			end
-			if not (Config.AutoExe or Config.AutoHopSacredBeast or Config.AutoHopWeather or Config.AutoHopTaoist) then
+			if not (Config.AutoExe or Config.AutoHopSacredBeast or Config.AutoHopWeather or Config.AutoHopTaoist or Config.AutoRecover) then
 				return
 			end
 			local queueFn = (syn and syn.queue_on_teleport)
@@ -11034,6 +11036,186 @@ end
 					end
 				end
 			end)
+		end
+
+		Tabs.Server:AddSection("Auto Recover")
+
+		do
+			local lastActivity = os.clock()
+			local stage = 0
+			local AutoRecoverToggleObj
+			local RJ_FILE = SAVE_FOLDER .. "/rejoin_" .. tostring(LocalPlayer.UserId) .. ".json"
+
+			local function NotifyRecover(msg)
+				pcall(function()
+					Fluent:Notify({ Title = "Auto Recover", Content = msg, Duration = 6 })
+				end)
+			end
+
+			local function MarkActivity()
+				lastActivity = os.clock()
+				stage = 0
+			end
+
+			-- Gioi han: toi da 5 lan rejoin / 10 phut (tranh lap vo han khi bi ban hoac loi)
+			local function CanRejoin()
+				local times = {}
+				pcall(function()
+					if isfile and isfile(RJ_FILE) then
+						times = HttpService:JSONDecode(readfile(RJ_FILE))
+					end
+				end)
+				local now = os.time()
+				local recent = {}
+				if type(times) == "table" then
+					for _, ts in ipairs(times) do
+						if type(ts) == "number" and now - ts < 600 then
+							table.insert(recent, ts)
+						end
+					end
+				end
+				if #recent >= 5 then
+					return false
+				end
+				table.insert(recent, now)
+				pcall(function()
+					if writefile then
+						writefile(RJ_FILE, HttpService:JSONEncode(recent))
+					end
+				end)
+				return true
+			end
+
+			local function RejoinNow()
+				if not CanRejoin() then
+					Config.AutoRecover = false
+					SaveConfig()
+					if AutoRecoverToggleObj then
+						pcall(function()
+							AutoRecoverToggleObj:SetValue(false)
+						end)
+					end
+					NotifyRecover("Rejoined 5 times in 10 min. Auto Recover turned off.")
+					return false
+				end
+				pcall(function()
+					QueueReExecute()
+				end)
+				pcall(function()
+					TeleportService:Teleport(game.PlaceId, LocalPlayer)
+				end)
+				return true
+			end
+
+			local function UnstickOnce()
+				pcall(function()
+					local char = LocalPlayer.Character
+					local hrp = char and char:FindFirstChild("HumanoidRootPart")
+					if not char or not hrp then
+						return
+					end
+					if char:GetAttribute("Fishing") then
+						FishingEvent:FireServer(hrp.CFrame)
+					end
+					if char:GetAttribute("Type") ~= "Fishing Rod" then
+						ToggleHotbar:InvokeServer("1")
+					end
+					StepAutoTPPos(char)
+					StepAutoFarmIsland(char)
+					StepAutoFarmMaterialBait(char)
+				end)
+			end
+
+			-- Hoat dong = co ca moi (hoac ban ca) trong Inventory
+			task.spawn(function()
+				local inv = PlayerData and PlayerData:WaitForChild("Inventory", 10)
+				if inv then
+					inv.ChildAdded:Connect(MarkActivity)
+					inv.ChildRemoved:Connect(MarkActivity)
+				end
+			end)
+
+			-- Phat hien bi disconnect/kick -> tu rejoin
+			task.spawn(function()
+				local okp, overlay = pcall(function()
+					local gui = game:GetService("CoreGui"):WaitForChild("RobloxPromptGui", 15)
+					return gui and gui:WaitForChild("promptOverlay", 15)
+				end)
+				if not okp or not overlay then
+					return
+				end
+				local handling = false
+				local function onPrompt(child)
+					if child.Name ~= "ErrorPrompt" or not Config.AutoRecover or handling then
+						return
+					end
+					handling = true
+					task.wait(2)
+					while Config.AutoRecover and overlay:FindFirstChild("ErrorPrompt") do
+						NotifyRecover("Disconnected. Rejoining...")
+						if not RejoinNow() then
+							break
+						end
+						task.wait(20)
+					end
+					handling = false
+				end
+				overlay.ChildAdded:Connect(onPrompt)
+				for _, c in ipairs(overlay:GetChildren()) do
+					task.spawn(onPrompt, c)
+				end
+			end)
+
+			-- Phat hien dung yen: lan 1 go ket, lan 2 rejoin
+			task.spawn(function()
+				while true do
+					task.wait(5)
+					if Config.AutoRecover and (Config.AutoCast or Config.AutoFarmIsland or Config.AutoFarmMaterialBait) then
+						if BossState.inFight then
+							lastActivity = os.clock()
+						end
+						local limit = math.max(1, tonumber(Config.StuckMinutes) or 5) * 60
+						if os.clock() - lastActivity >= limit then
+							if stage == 0 then
+								stage = 1
+								NotifyRecover("No fish for a while. Trying to unstick...")
+								UnstickOnce()
+								lastActivity = os.clock()
+							else
+								NotifyRecover("Still stuck. Rejoining...")
+								lastActivity = os.clock()
+								RejoinNow()
+							end
+						end
+					else
+						lastActivity = os.clock()
+					end
+				end
+			end)
+
+			AutoRecoverToggleObj = Tabs.Server:AddToggle("AutoRecoverToggle", {
+				Title = "Auto Recover (Rejoin + Anti Stuck)",
+				Default = Config.AutoRecover,
+				Callback = function(Value)
+					Config.AutoRecover = Value
+					SaveConfig()
+					if Value then
+						MarkActivity()
+					end
+				end,
+			})
+
+			Tabs.Server:AddSlider("StuckMinutesSlider", {
+				Title = "Stuck Minutes (no fish)",
+				Default = Config.StuckMinutes or 5,
+				Min = 2,
+				Max = 30,
+				Rounding = 0,
+				Callback = function(Value)
+					Config.StuckMinutes = Value
+					SaveConfig()
+				end,
+			})
 		end
 
 		Tabs.Server:AddSection("Taoist Hop")
