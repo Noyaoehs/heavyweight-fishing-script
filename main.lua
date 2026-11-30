@@ -58,7 +58,6 @@ local Config = {
 	BaitAmount = 1,
 	AutoCraftBait = false,
 	SelectedRod = "",
-	AutoCraftRod = false,
 	SelectedIsland = "",
 	SelectedNPC = "",
 	SelectedPlayer = "",
@@ -66,7 +65,6 @@ local Config = {
 	WalkOnWater = false,
 	InstantInteract = false,
 	HideNameAndID = true,
-	HideOthersNames = false,
 	WindowWidth = 720,
 	WindowHeight = 520,
 	HideNameDefaultV2 = true,
@@ -115,9 +113,6 @@ local Config = {
 	SelectedWeather = "Thunderstorm",
 	AutoHopSacredBeast = false,
 	AutoHopTaoist = false,
-	AutoHopGoodPing = false,
-	MaxPingMs = 80,
-	MaxPlayersGoodPing = 10,
 	TaoistScanSeconds = 8,
 	FilterFishEnabled = false,
 	FilterFishTarget = {},
@@ -4392,11 +4387,6 @@ task.spawn(function()
 				)
 			end)
 		end
-		if Config.AutoCraftRod and Config.SelectedRod ~= "" then
-			pcall(function()
-				CraftRodEvent:FireServer(Config.SelectedRod)
-			end)
-		end
 	end
 end)
 
@@ -8561,276 +8551,6 @@ end);
 		})
 	end
 
-	do
-		local StarterGui = game:GetService("StarterGui")
-		local PLACEHOLDER = "Player"
-		local hiding = false
-		local conns = {}
-		local hooked = setmetatable({}, { __mode = "k" })
-		local origText = setmetatable({}, { __mode = "k" })
-		local origHum = setmetatable({}, { __mode = "k" })
-		local hiddenBills = setmetatable({}, { __mode = "k" })
-		local origPlayerList = nil
-		local nameSet = {}
-		local nameList = {}
-
-		local function escapePat(s)
-			return (string.gsub(s, "([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"))
-		end
-
-		local function rebuildNames()
-			nameSet = {}
-			nameList = {}
-			for _, pl in ipairs(Players:GetPlayers()) do
-				if pl ~= LocalPlayer then
-					for _, n in ipairs({ pl.Name, pl.DisplayName }) do
-						if n ~= "" and not nameSet[n] then
-							nameSet[n] = true
-							if #n >= 3 then
-								table.insert(nameList, n)
-							end
-						end
-					end
-				end
-			end
-		end
-
-		-- whole = true: thay ten nam giua cau (chat/CoreGui). false: chi khi ca label chinh la ten.
-		local function scrub(text, whole)
-			if typeof(text) ~= "string" or text == "" then
-				return text, false
-			end
-			local core = string.gsub(text, "^[@%[%(%s]+", "")
-			core = string.gsub(core, "[%]%)%s:]+$", "")
-			if nameSet[core] then
-				return PLACEHOLDER, true
-			end
-			if not whole then
-				return text, false
-			end
-			local changed = false
-			for _, n in ipairs(nameList) do
-				if string.find(text, n, 1, true) then
-					local new = string.gsub(text, "%f[%w_]" .. escapePat(n) .. "%f[^%w_]", PLACEHOLDER)
-					if new ~= text then
-						text = new
-						changed = true
-					end
-				end
-			end
-			return text, changed
-		end
-
-		local function handleText(obj, whole)
-			if not (obj:IsA("TextLabel") or obj:IsA("TextButton")) then
-				return
-			end
-			if hooked[obj] then
-				hooked[obj]()
-				return
-			end
-			if Fluent and Fluent.GUI and obj:IsDescendantOf(Fluent.GUI) then
-				return
-			end
-			local updating = false
-			local function apply()
-				if updating or not hiding then
-					return
-				end
-				local cur = obj.Text
-				local newT, changed = scrub(cur, whole)
-				if changed and newT ~= cur then
-					if origText[obj] == nil then
-						origText[obj] = cur
-					end
-					updating = true
-					obj.Text = newT
-					updating = false
-				end
-			end
-			hooked[obj] = apply
-			apply()
-			table.insert(conns, obj:GetPropertyChangedSignal("Text"):Connect(apply))
-		end
-
-		local function scanContainer(container, whole)
-			pcall(function()
-				local n = 0
-				for _, v in ipairs(container:GetDescendants()) do
-					if not hiding then
-						return
-					end
-					handleText(v, whole)
-					n = n + 1
-					if n % 250 == 0 then
-						task.wait()
-					end
-				end
-			end)
-		end
-
-		local function watchContainer(container, whole)
-			pcall(function()
-				table.insert(conns, container.DescendantAdded:Connect(function(v)
-					if hiding then
-						handleText(v, whole)
-					end
-				end))
-			end)
-		end
-
-		local function hideBillboard(inst)
-			if not inst:IsA("BillboardGui") then
-				return
-			end
-			if hiddenBills[inst] == nil then
-				hiddenBills[inst] = inst.Enabled
-			end
-			inst.Enabled = false
-			table.insert(conns, inst:GetPropertyChangedSignal("Enabled"):Connect(function()
-				if hiding and inst.Enabled then
-					inst.Enabled = false
-				end
-			end))
-		end
-
-		local function hideChar(char)
-			if not char then
-				return
-			end
-			task.spawn(function()
-				local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
-				if hum and hiding then
-					if origHum[hum] == nil then
-						origHum[hum] = { hum.DisplayDistanceType, hum.NameDisplayDistance, hum.HealthDisplayDistance }
-					end
-					hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-					hum.NameDisplayDistance = 0
-					hum.HealthDisplayDistance = 0
-				end
-			end)
-			for _, d in ipairs(char:GetDescendants()) do
-				hideBillboard(d)
-			end
-			table.insert(conns, char.DescendantAdded:Connect(function(d)
-				if hiding then
-					hideBillboard(d)
-				end
-			end))
-		end
-
-		local function hookPlayer(pl)
-			if pl == LocalPlayer then
-				return
-			end
-			if pl.Character then
-				hideChar(pl.Character)
-			end
-			table.insert(conns, pl.CharacterAdded:Connect(function(c)
-				task.wait(0.3)
-				if hiding then
-					hideChar(c)
-				end
-			end))
-		end
-
-		local function setPlayerList(off)
-			pcall(function()
-				if off then
-					if origPlayerList == nil then
-						origPlayerList = StarterGui:GetCoreGuiEnabled(Enum.CoreGuiType.PlayerList)
-					end
-					StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
-				elseif origPlayerList ~= nil then
-					StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, origPlayerList)
-					origPlayerList = nil
-				end
-			end)
-		end
-
-		local function rescanAll()
-			local pg = LocalPlayer:FindFirstChild("PlayerGui")
-			if pg then
-				scanContainer(pg, false)
-			end
-			pcall(function()
-				scanContainer(game:GetService("CoreGui"), true)
-			end)
-		end
-
-		local function ApplyHideOthers(enabled)
-			if enabled == hiding then
-				return
-			end
-			hiding = enabled
-			if enabled then
-				rebuildNames()
-				setPlayerList(true)
-				for _, pl in ipairs(Players:GetPlayers()) do
-					hookPlayer(pl)
-				end
-				table.insert(conns, Players.PlayerAdded:Connect(function(pl)
-					rebuildNames()
-					hookPlayer(pl)
-					task.spawn(rescanAll)
-				end))
-				table.insert(conns, Players.PlayerRemoving:Connect(function()
-					task.defer(rebuildNames)
-				end))
-				local pg = LocalPlayer:FindFirstChild("PlayerGui")
-				if pg then
-					watchContainer(pg, false)
-				end
-				watchContainer(game:GetService("CoreGui"), true)
-				rescanAll()
-			else
-				for _, c in ipairs(conns) do
-					pcall(function()
-						c:Disconnect()
-					end)
-				end
-				table.clear(conns)
-				table.clear(hooked)
-				for obj, orig in pairs(origText) do
-					pcall(function()
-						if obj and obj.Parent then
-							obj.Text = orig
-						end
-					end)
-				end
-				table.clear(origText)
-				for hum, o in pairs(origHum) do
-					pcall(function()
-						if hum and hum.Parent then
-							hum.DisplayDistanceType = o[1]
-							hum.NameDisplayDistance = o[2]
-							hum.HealthDisplayDistance = o[3]
-						end
-					end)
-				end
-				table.clear(origHum)
-				for gui, en in pairs(hiddenBills) do
-					pcall(function()
-						if gui and gui.Parent then
-							gui.Enabled = en
-						end
-					end)
-				end
-				table.clear(hiddenBills)
-				setPlayerList(false)
-			end
-		end
-
-		Tabs.Player:AddToggle("HideOthersNamesToggle", {
-			Title = "Hide Other Players' Names",
-			Default = Config.HideOthersNames,
-			Callback = function(Value)
-				Config.HideOthersNames = Value
-				SaveConfig()
-				task.spawn(ApplyHideOthers, Value)
-			end,
-		})
-	end
 	(function()
 		local savedUltraProps = setmetatable({}, { __mode = "k" })
 		local ultraConns = {}
@@ -9993,15 +9713,6 @@ end);
 		})
 	end
 
-	Tabs.Shop:AddToggle("AutoCraftRodToggle", {
-		Title = "Auto Craft Rod",
-		Default = Config.AutoCraftRod,
-		Callback = function(Value)
-			Config.AutoCraftRod = Value
-			SaveConfig()
-		end,
-	})
-
 	Tabs.Shop:AddButton({
 		Title = "Craft Rod",
 		Callback = function()
@@ -10625,7 +10336,7 @@ end);
 			if hasQueuedTeleport then
 				return
 			end
-			if not (Config.AutoExe or Config.AutoHopSacredBeast or Config.AutoHopWeather or Config.AutoHopTaoist or Config.AutoHopGoodPing) then
+			if not (Config.AutoExe or Config.AutoHopSacredBeast or Config.AutoHopWeather or Config.AutoHopTaoist) then
 				return
 			end
 			local queueFn = (syn and syn.queue_on_teleport)
@@ -10875,7 +10586,7 @@ end
 					end)
 					task.wait(5)
 					isHoppingServer = false
-					if Config.AutoHopSacredBeast or Config.AutoHopWeather or Config.AutoHopTaoist or Config.AutoHopGoodPing then
+					if Config.AutoHopSacredBeast or Config.AutoHopWeather or Config.AutoHopTaoist then
 						DoServerHop(mode)
 					end
 				else
@@ -11437,142 +11148,6 @@ end
 				task.wait(3)
 				if Config.AutoHopTaoist then
 					RunTaoistHop()
-				end
-			end)
-		end
-
-		Tabs.Server:AddSection("Good Ping Hop")
-
-		do
-			local AutoHopPingToggleObj
-			local hopPingRunning = false
-
-			local function GetPingMs()
-				local ok, v = pcall(function()
-					return game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue()
-				end)
-				if ok and tonumber(v) and tonumber(v) > 0 then
-					return tonumber(v)
-				end
-				local ok2, v2 = pcall(function()
-					return LocalPlayer:GetNetworkPing() * 1000
-				end)
-				if ok2 and tonumber(v2) and tonumber(v2) > 0 then
-					return tonumber(v2)
-				end
-				return nil
-			end
-
-			local function MeasurePing(seconds)
-				local samples = {}
-				local t0 = os.clock()
-				while Config.AutoHopGoodPing and (os.clock() - t0) < seconds do
-					local pv = GetPingMs()
-					if pv then
-						table.insert(samples, pv)
-					end
-					task.wait(0.5)
-				end
-				if #samples == 0 then
-					return nil
-				end
-				table.sort(samples)
-				return samples[math.ceil(#samples / 2)]
-			end
-
-			local function RunPingHop()
-				if hopPingRunning then
-					return
-				end
-				hopPingRunning = true
-				repeat
-					task.wait(0.5)
-				until game:IsLoaded() or not Config.AutoHopGoodPing
-				local w0 = os.clock()
-				while Config.AutoHopGoodPing and not LocalPlayer.Character and (os.clock() - w0) < 20 do
-					task.wait(0.5)
-				end
-				task.wait(4)
-				local ping = MeasurePing(6)
-				if not Config.AutoHopGoodPing then
-					hopPingRunning = false
-					return
-				end
-				local players = #Players:GetPlayers()
-				local maxPing = tonumber(Config.MaxPingMs) or 80
-				local maxPlayers = tonumber(Config.MaxPlayersGoodPing) or 10
-				if ping and ping <= maxPing and players <= maxPlayers then
-					Config.AutoHopGoodPing = false
-					SaveConfig()
-					if AutoHopPingToggleObj then
-						pcall(function()
-							AutoHopPingToggleObj:SetValue(false)
-						end)
-					end
-					pcall(function()
-						Fluent:Notify({
-							Title = "Good Ping Hop",
-							Content = "Good server! " .. tostring(math.floor(ping)) .. " ms, " .. tostring(players) .. " players. Staying here.",
-							Duration = 8,
-						})
-					end)
-					hopPingRunning = false
-					return
-				end
-				pcall(function()
-					Fluent:Notify({
-						Title = "Good Ping Hop",
-						Content = (ping and (tostring(math.floor(ping)) .. " ms") or "ping ?") .. ", " .. tostring(players) .. " players. Hopping...",
-						Duration = 4,
-					})
-				end)
-				task.wait(Config.HopBossDelay or 5)
-				hopPingRunning = false
-				if Config.AutoHopGoodPing and DoServerHop then
-					DoServerHop("low")
-				end
-			end
-
-			AutoHopPingToggleObj = Tabs.Server:AddToggle("AutoHopGoodPingToggle", {
-				Title = "Auto Hop Low Players + Good Ping",
-				Default = Config.AutoHopGoodPing,
-				Callback = function(Value)
-					Config.AutoHopGoodPing = Value
-					SaveConfig()
-					if Value then
-						task.spawn(RunPingHop)
-					end
-				end,
-			})
-
-			Tabs.Server:AddSlider("MaxPingSlider", {
-				Title = "Max Ping (ms)",
-				Default = Config.MaxPingMs or 80,
-				Min = 30,
-				Max = 250,
-				Rounding = 0,
-				Callback = function(Value)
-					Config.MaxPingMs = Value
-					SaveConfig()
-				end,
-			})
-
-			Tabs.Server:AddSlider("MaxPlayersGoodPingSlider", {
-				Title = "Max Players",
-				Default = Config.MaxPlayersGoodPing or 10,
-				Min = 1,
-				Max = 30,
-				Rounding = 0,
-				Callback = function(Value)
-					Config.MaxPlayersGoodPing = Value
-					SaveConfig()
-				end,
-			})
-
-			task.spawn(function()
-				task.wait(3)
-				if Config.AutoHopGoodPing then
-					RunPingHop()
 				end
 			end)
 		end
