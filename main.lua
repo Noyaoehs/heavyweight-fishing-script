@@ -88,6 +88,9 @@ local Config = {
 	AutoTPPos = false,
 	AutoFarmIsland = false,
 	AutoFarmUseSavedPos = true,
+	HoldRodPvP = false,
+	PvPPos = false,
+	PvPRadius = 150,
 	SelectedFarmIsland = "Beginning Isle",
 	AutoFarmMaterialBait = false,
 	AutoCraftMaterialBait = true,
@@ -145,7 +148,8 @@ local Config = {
 }
 
 local SAVE_FOLDER = "StarCrowHub"
-local SAVE_FILE = SAVE_FOLDER .. "/Heavyweigh Fishing.json"
+local LEGACY_SAVE_FILE = SAVE_FOLDER .. "/Heavyweigh Fishing.json"
+local SAVE_FILE = SAVE_FOLDER .. "/Heavyweigh Fishing_" .. tostring(LocalPlayer.UserId) .. ".json"
 
 local function SaveConfig()
 	pcall(function()
@@ -158,8 +162,14 @@ end
 
 local function LoadConfig()
 	pcall(function()
+		local srcFile = nil
 		if isfile(SAVE_FILE) then
-			local decoded = HttpService:JSONDecode(readfile(SAVE_FILE))
+			srcFile = SAVE_FILE
+		elseif isfile(LEGACY_SAVE_FILE) then
+			srcFile = LEGACY_SAVE_FILE
+		end
+		if srcFile then
+			local decoded = HttpService:JSONDecode(readfile(srcFile))
 			for k, v in pairs(decoded) do
 				if Config[k] ~= nil then
 					Config[k] = v
@@ -7371,6 +7381,103 @@ end);
 		end,
 	})
 
+	do
+		local lastHold = 0
+
+		local function InPvP(char, hrp)
+			for _, holder in ipairs({ LocalPlayer, char, workspace }) do
+				for k, v in pairs(holder:GetAttributes()) do
+					if v == true and string.find(string.lower(tostring(k)), "pvp", 1, true) then
+						return true
+					end
+				end
+			end
+			local pos = Config.PvPPos
+			if type(pos) == "table" and hrp then
+				local spot = Vector3.new(pos[1] or 0, pos[2] or 0, pos[3] or 0)
+				return (hrp.Position - spot).Magnitude <= (tonumber(Config.PvPRadius) or 150)
+			end
+			return false
+		end
+
+		task.spawn(function()
+			while true do
+				task.wait(0.5)
+				if Config.HoldRodPvP then
+					pcall(function()
+						local char = LocalPlayer.Character
+						local hrp = char and char:FindFirstChild("HumanoidRootPart")
+						local hum = char and char:FindFirstChildOfClass("Humanoid")
+						if not char or not hrp or not hum or hum.Health <= 0 then
+							return
+						end
+						if char:GetAttribute("Type") == "Fishing Rod" then
+							return
+						end
+						if not InPvP(char, hrp) then
+							return
+						end
+						if os.clock() - lastHold < 1.5 then
+							return
+						end
+						lastHold = os.clock()
+						ToggleHotbar:InvokeServer("1")
+					end)
+				end
+			end
+		end)
+
+		Tabs.Main:AddSection("PvP Map")
+
+		Tabs.Main:AddToggle("HoldRodPvPToggle", {
+			Title = "Auto Hold Rod (PvP Map)",
+			Default = Config.HoldRodPvP,
+			Callback = function(Value)
+				Config.HoldRodPvP = Value
+				SaveConfig()
+			end,
+		})
+
+		Tabs.Main:AddButton({
+			Title = "Set PvP Spot (stand in PvP map)",
+			Callback = function()
+				local char = LocalPlayer.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart")
+				if not hrp then
+					return
+				end
+				Config.PvPPos = { hrp.Position.X, hrp.Position.Y, hrp.Position.Z }
+				SaveConfig()
+				pcall(function()
+					Fluent:Notify({ Title = "PvP", Content = "PvP spot saved.", Duration = 3 })
+				end)
+			end,
+		})
+
+		Tabs.Main:AddSlider("PvPRadiusSlider", {
+			Title = "PvP Radius (studs)",
+			Default = Config.PvPRadius or 150,
+			Min = 30,
+			Max = 1000,
+			Rounding = 0,
+			Callback = function(Value)
+				Config.PvPRadius = Value
+				SaveConfig()
+			end,
+		})
+
+		Tabs.Main:AddButton({
+			Title = "Clear PvP Spot",
+			Callback = function()
+				Config.PvPPos = false
+				SaveConfig()
+				pcall(function()
+					Fluent:Notify({ Title = "PvP", Content = "PvP spot cleared.", Duration = 3 })
+				end)
+			end,
+		})
+	end
+
 	Tabs.Main:AddToggle("AutoFarmUseSavedPosToggle", {
 		Title = "Farm At Saved Position",
 		Default = Config.AutoFarmUseSavedPos,
@@ -10634,7 +10741,7 @@ if not getgenv().StarCrowQueuedRan then
     repeat task.wait(0.5) until workspace:FindFirstChild("Terrain") and (#workspace:GetChildren() > 10)
     repeat task.wait(0.5) until game:GetService("Players").LocalPlayer and (game:GetService("Players").LocalPlayer.Character or game:GetService("Players").LocalPlayer.CharacterAdded:Wait())
     task.wait(2)
-    loadstring(game:HttpGet("https://raw.githubusercontent.com/Noyaoehs/heavyweight-fishing-script/refs/heads/main/main.lua"))()
+    loadstring(game:HttpGet("https://raw.githubusercontent.com/Noyaoehs/heavyweight-fishing-script/refs/heads/main/loader.lua"))()
 end
 ]])
 				end)
