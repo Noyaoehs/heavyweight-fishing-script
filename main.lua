@@ -1,4 +1,36 @@
-local Fluent = loadstring(game:HttpGet("https://raw.githubusercontent.com/NoahTyrant/Fluent-Ui/refs/heads/main/main.lua"))()
+local Fluent = (function()
+	local urls = {
+		"https://raw.githubusercontent.com/NoahTyrant/Fluent-Ui/refs/heads/main/main.lua",
+		"https://github.com/NoahTyrant/Fluent-Ui/raw/refs/heads/main/main.lua",
+		"https://cdn.jsdelivr.net/gh/NoahTyrant/Fluent-Ui@main/main.lua",
+		"https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua",
+	}
+	if type(loadstring) ~= "function" then
+		warn("[StarCrow] Executor does not support loadstring")
+		return nil
+	end
+	for _, url in ipairs(urls) do
+		local okGet, src = pcall(function()
+			return game:HttpGet(url)
+		end)
+		if okGet and type(src) == "string" and #src > 1000 then
+			local fn, compileErr = loadstring(src)
+			if fn then
+				local okRun, lib = pcall(fn)
+				if okRun and type(lib) == "table" then
+					return lib
+				end
+				warn("[StarCrow] Fluent run error: " .. tostring(lib))
+			else
+				warn("[StarCrow] Fluent compile error: " .. tostring(compileErr))
+			end
+		else
+			warn("[StarCrow] Cannot download: " .. url .. " | " .. tostring(src))
+		end
+	end
+	return nil
+end)()
+assert(Fluent, "[StarCrow] Could not load Fluent UI library - see warnings in F9 console")
 pcall(function()
 	if Fluent and Fluent.GUI then
 		Fluent.GUI.DisplayOrder = 5000
