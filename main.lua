@@ -1,9 +1,6 @@
 local Fluent = (function()
 	local urls = {
 		"https://raw.githubusercontent.com/NoahTyrant/Fluent-Ui/refs/heads/main/main.lua",
-		"https://github.com/NoahTyrant/Fluent-Ui/raw/refs/heads/main/main.lua",
-		"https://cdn.jsdelivr.net/gh/NoahTyrant/Fluent-Ui@main/main.lua",
-		"https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua",
 	}
 	if type(loadstring) ~= "function" then
 		warn("[StarCrow] Executor does not support loadstring")
