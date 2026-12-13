@@ -80,6 +80,21 @@ pcall(function()
 	SelectedSecretRod = "",]],
 	},
 	{
+		old = [[	AutoClaimDailyQuest = false,
+	AutoEquipBestBait = false,
+	AutoEquipBait = false,
+	SelectedEquipBait = "",
+	AutoGiveFish = false,
+	AutoGiveEventFish = false,]],
+		new = [[	AutoClaimDailyQuest = false,
+	AutoEquipBestBait = false,
+	AutoEquipBait = false,
+	EquipBuyableOnly = true,
+	SelectedEquipBait = "",
+	AutoGiveFish = false,
+	AutoGiveEventFish = false,]],
+	},
+	{
 		old = [[	AutoHopWeather = false,
 	SelectedWeather = "Thunderstorm",
 	AutoHopSacredBeast = false,
@@ -662,6 +677,30 @@ local RemotesFolder = ReplicatedStorage:FindFirstChild("Remotes")]],
 	end]],
 	},
 	{
+		old = [[			local c = tonumber(count) or 0
+			if c > 0 then
+				local clean = CleanBaitName(rawName)
+				if infoBait:FindFirstChild(clean) then
+					local luck = GetBaitLuck(clean)
+					if luck > bestLuck then
+						bestLuck = luck]],
+		new = [[			local c = tonumber(count) or 0
+			if c > 0 then
+				local clean = CleanBaitName(rawName)
+				local baitMod = infoBait:FindFirstChild(clean)
+				local allowed = baitMod ~= nil
+				if allowed and Config.EquipBuyableOnly then
+					local d = GetModuleData(baitMod)
+					if d and d.Ingredient then
+						allowed = false
+					end
+				end
+				if allowed then
+					local luck = GetBaitLuck(clean)
+					if luck > bestLuck then
+						bestLuck = luck]],
+	},
+	{
 		old = [[		local list = {}
 		local seen = {}
 		local invFolder = Info and Info:FindFirstChild("Inventory")
@@ -794,6 +833,29 @@ local RemotesFolder = ReplicatedStorage:FindFirstChild("Remotes")]],
 				StepAutoFarmIsland(LocalPlayer.Character)
 			end
 		end,]],
+	},
+	{
+		old = [[			Config.SelectedEquipBait = allBaitsList[1]
+		end
+
+		AutoEquipBestBaitToggleObj = Tabs.Main:AddToggle("AutoEquipBestBaitToggle", {
+			Title = "Auto Equip Best Bait",
+			Default = Config.AutoEquipBestBait,]],
+		new = [[			Config.SelectedEquipBait = allBaitsList[1]
+		end
+
+		Tabs.Main:AddToggle("EquipBuyableOnlyToggle", {
+			Title = "Equip Buyable Bait Only",
+			Default = Config.EquipBuyableOnly,
+			Callback = function(Value)
+				Config.EquipBuyableOnly = Value
+				SaveConfig()
+			end,
+		})
+
+		AutoEquipBestBaitToggleObj = Tabs.Main:AddToggle("AutoEquipBestBaitToggle", {
+			Title = "Auto Equip Best Bait",
+			Default = Config.AutoEquipBestBait,]],
 	},
 	{
 		old = [[		end
