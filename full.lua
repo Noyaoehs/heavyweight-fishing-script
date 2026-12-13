@@ -103,6 +103,7 @@ local Config = {
 	AutoClaimDailyQuest = false,
 	AutoEquipBestBait = false,
 	AutoEquipBait = false,
+	EquipBuyableOnly = true,
 	SelectedEquipBait = "",
 	AutoGiveFish = false,
 	AutoGiveEventFish = false,
@@ -5635,7 +5636,15 @@ local StepAutoEquipBestBait, StepAutoEquipBait
 			local c = tonumber(count) or 0
 			if c > 0 then
 				local clean = CleanBaitName(rawName)
-				if infoBait:FindFirstChild(clean) then
+				local baitMod = infoBait:FindFirstChild(clean)
+				local allowed = baitMod ~= nil
+				if allowed and Config.EquipBuyableOnly then
+					local d = GetModuleData(baitMod)
+					if d and d.Ingredient then
+						allowed = false
+					end
+				end
+				if allowed then
 					local luck = GetBaitLuck(clean)
 					if luck > bestLuck then
 						bestLuck = luck
@@ -7494,6 +7503,15 @@ end);
 		then
 			Config.SelectedEquipBait = allBaitsList[1]
 		end
+
+		Tabs.Main:AddToggle("EquipBuyableOnlyToggle", {
+			Title = "Equip Buyable Bait Only",
+			Default = Config.EquipBuyableOnly,
+			Callback = function(Value)
+				Config.EquipBuyableOnly = Value
+				SaveConfig()
+			end,
+		})
 
 		AutoEquipBestBaitToggleObj = Tabs.Main:AddToggle("AutoEquipBestBaitToggle", {
 			Title = "Auto Equip Best Bait",
