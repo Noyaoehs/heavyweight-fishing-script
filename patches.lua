@@ -80,21 +80,6 @@ pcall(function()
 	SelectedSecretRod = "",]],
 	},
 	{
-		old = [[	AutoClaimDailyQuest = false,
-	AutoEquipBestBait = false,
-	AutoEquipBait = false,
-	SelectedEquipBait = "",
-	AutoGiveFish = false,
-	AutoGiveEventFish = false,]],
-		new = [[	AutoClaimDailyQuest = false,
-	AutoEquipBestBait = false,
-	AutoEquipBait = false,
-	EquipBuyableOnly = true,
-	SelectedEquipBait = "",
-	AutoGiveFish = false,
-	AutoGiveEventFish = false,]],
-	},
-	{
 		old = [[	AutoHopWeather = false,
 	SelectedWeather = "Thunderstorm",
 	AutoHopSacredBeast = false,
@@ -287,6 +272,200 @@ local function StepAutoFarmMaterialBait(char)
 	end
 
 	local curWeather = string.lower(tostring(workspace:GetAttribute("Weather") or ""))]],
+	},
+	{
+		old = [[	return nil, skillsFolder
+end
+
+local function FindSkillButton(key)
+	if not SkillBtnFrame then
+		return nil
+	end
+	local direct = SkillBtnFrame:FindFirstChild(key)
+	if direct then
+		return direct
+	end
+	for _, child in ipairs(SkillBtnFrame:GetChildren()) do
+		if child:IsA("GuiObject") then
+			if tostring(child:GetAttribute("Key") or "") == key then
+				return child
+			end
+			for _, desc in ipairs(child:GetDescendants()) do
+				if desc:IsA("TextLabel") and desc.Name ~= "CD" and desc.Text == key then
+					return child
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function IsGameAllowingSkill(char)]],
+		new = [[	return nil, skillsFolder
+end
+
+local FindSkillButton
+do
+	local slowCache = {}
+	FindSkillButton = function(key)
+		if not SkillBtnFrame then
+			return nil
+		end
+		local direct = SkillBtnFrame:FindFirstChild(key)
+		if direct then
+			return direct
+		end
+		local entry = slowCache[key]
+		if entry and os.clock() - entry.t < 3 and entry.inst.Parent and entry.inst:IsDescendantOf(SkillBtnFrame) then
+			return entry.inst
+		end
+		slowCache[key] = nil
+		for _, child in ipairs(SkillBtnFrame:GetChildren()) do
+			if child:IsA("GuiObject") then
+				if tostring(child:GetAttribute("Key") or "") == key then
+					slowCache[key] = { inst = child, t = os.clock() }
+					return child
+				end
+				for _, desc in ipairs(child:GetDescendants()) do
+					if desc:IsA("TextLabel") and desc.Name ~= "CD" and desc.Text == key then
+						slowCache[key] = { inst = child, t = os.clock() }
+						return child
+					end
+				end
+			end
+		end
+		return nil
+	end
+end
+
+local function IsGameAllowingSkill(char)]],
+	},
+	{
+		old = [[end
+
+pcall(function()
+	local function HookGui(pg)
+		if not pg then
+			return
+		end
+		for _, desc in ipairs(pg:GetDescendants()) do
+			if desc:IsA("TextLabel") and desc.Text ~= "" and not (Fluent and Fluent.GUI and desc:IsDescendantOf(Fluent.GUI)) then
+				CheckBossCooldownText(desc.Text)
+			end
+		end
+		pg.DescendantAdded:Connect(function(desc)
+			if desc:IsA("TextLabel") and not (Fluent and Fluent.GUI and desc:IsDescendantOf(Fluent.GUI)) then
+				CheckBossCooldownText(desc.Text)
+				desc:GetPropertyChangedSignal("Text"):Connect(function()
+					CheckBossCooldownText(desc.Text)
+				end)
+			end
+		end)
+	end]],
+		new = [[end
+
+pcall(function()
+	local hookedPg = setmetatable({}, { __mode = "k" })
+	local function HookGui(pg)
+		if not pg then
+			return
+		end
+		-- Chi noi DescendantAdded 1 lan cho moi PlayerGui (truoc day moi lan respawn lai noi them 1 lan)
+		if not hookedPg[pg] then
+			hookedPg[pg] = true
+			pg.DescendantAdded:Connect(function(desc)
+				if desc:IsA("TextLabel") and not (Fluent and Fluent.GUI and desc:IsDescendantOf(Fluent.GUI)) then
+					CheckBossCooldownText(desc.Text)
+					desc:GetPropertyChangedSignal("Text"):Connect(function()
+						CheckBossCooldownText(desc.Text)
+					end)
+				end
+			end)
+		end
+		-- Quet cac label co san o luong rieng, nhuong frame moi 400 muc de khong dung hinh luc vao game
+		task.spawn(function()
+			local n = 0
+			for _, desc in ipairs(pg:GetDescendants()) do
+				if desc:IsA("TextLabel") and desc.Text ~= "" and not (Fluent and Fluent.GUI and desc:IsDescendantOf(Fluent.GUI)) then
+					CheckBossCooldownText(desc.Text)
+				end
+				n = n + 1
+				if n % 400 == 0 then
+					task.wait()
+				end
+			end
+		end)
+	end]],
+	},
+	{
+		old = [[		if dName == "God" or dName == "Lamp" or (dName == "" and aName == "") then
+			return
+		end
+		local part = GetModelPart(desc)
+		local pos = nil
+		local cf = nil
+		if part and part:IsDescendantOf(workspace) then
+			pos = part.Position
+			cf = part.CFrame
+		elseif desc:IsA("PVInstance") then
+			local ok, pcf = pcall(function()
+				return desc:GetPivot()
+			end)
+			if ok and pcf and pcf.Position.Magnitude > 1 then
+				pos = pcf.Position
+				cf = pcf
+			end
+		end
+		if not pos then
+			return
+		end
+
+		local dLower = string.lower(string.gsub(dName, "%s+", ""))
+		local aLower = string.lower(string.gsub(aName, "%s+", ""))
+]],
+		new = [[		if dName == "God" or dName == "Lamp" or (dName == "" and aName == "") then
+			return
+		end
+		local dLower = string.lower(string.gsub(dName, "%s+", ""))
+		local aLower = string.lower(string.gsub(aName, "%s+", ""))
+]],
+	},
+	{
+		old = [[					break
+				end
+			end
+		end
+
+		if isMao then]],
+		new = [[					break
+				end
+			end
+		end
+
+		if not isMao and not isTao then
+			return
+		end
+
+		local part = GetModelPart(desc)
+		local pos = nil
+		local cf = nil
+		if part and part:IsDescendantOf(workspace) then
+			pos = part.Position
+			cf = part.CFrame
+		elseif desc:IsA("PVInstance") then
+			local ok, pcf = pcall(function()
+				return desc:GetPivot()
+			end)
+			if ok and pcf and pcf.Position.Magnitude > 1 then
+				pos = pcf.Position
+				cf = pcf
+			end
+		end
+		if not pos then
+			return
+		end
+
+		if isMao then]],
 	},
 	{
 		old = [[	end
@@ -494,6 +673,7 @@ do
 				return d
 			end
 		end
+		lastGuiScan = now + 55 -- khong thay label thi 1 phut sau moi quet lai
 		return nil
 	end
 
@@ -526,10 +706,10 @@ do
 		return nil
 	end
 
-	function BagSell.GetUsage()
+	local function computeUsage()
 		local total = countFish()
 		local manual = math.floor(tonumber(Config.BagCapacity) or 0)
-		local lbl = getGuiLabel()
+		local lbl = manual <= 0 and getGuiLabel() or nil
 		local guiCur, guiMax
 		if lbl then
 			guiCur, guiMax = parseUsage(lbl.Text)
@@ -545,6 +725,17 @@ do
 			return total, cap, "data"
 		end
 		return total, nil, "unknown"
+	end
+
+	local usageCache = { t = 0, cur = nil, cap = nil, src = nil }
+	function BagSell.GetUsage(fresh)
+		local now = os.clock()
+		if not fresh and usageCache.src and now - usageCache.t < 1.5 then
+			return usageCache.cur, usageCache.cap, usageCache.src
+		end
+		local cur, cap, src = computeUsage()
+		usageCache.t, usageCache.cur, usageCache.cap, usageCache.src = now, cur, cap, src
+		return cur, cap, src
 	end
 
 	function BagSell.ShouldSell(now)
@@ -584,7 +775,7 @@ do
 	end
 
 	function BagSell.Report()
-		local cur, cap, src = BagSell.GetUsage()
+		local cur, cap, src = BagSell.GetUsage(true)
 		return string.format("Bag: %s/%s (%s)", tostring(cur), cap and tostring(cap) or "?", src)
 	end
 
@@ -677,28 +868,372 @@ local RemotesFolder = ReplicatedStorage:FindFirstChild("Remotes")]],
 	end]],
 	},
 	{
-		old = [[			local c = tonumber(count) or 0
+		old = [[		return count or 0
+	end
+
+	local function GetBaitLuck(cleanName)
+		local infoBait = Info and Info:FindFirstChild("Bait")
+		if not infoBait or not cleanName or cleanName == "" then
+			return 0
+		end
+		local mod = infoBait:FindFirstChild(cleanName)]],
+		new = [[		return count or 0
+	end
+
+	local luckCache = {}
+	local function GetBaitLuck(cleanName)
+		if not cleanName or cleanName == "" then
+			return 0
+		end
+		local cached = luckCache[cleanName]
+		if cached ~= nil then
+			return cached
+		end
+		local infoBait = Info and Info:FindFirstChild("Bait")
+		if not infoBait then
+			return 0
+		end
+		local mod = infoBait:FindFirstChild(cleanName)]],
+	},
+	{
+		old = [[			end
+			luck = num or 0
+		end
+		return luck
+	end
+
+	local function GetBestOwnedBait()]],
+		new = [[			end
+			luck = num or 0
+		end
+		luckCache[cleanName] = luck
+		return luck
+	end
+
+	-- Tap ten moi: tra cuu nhanh thay cho FindFirstChild tung item trong Inventory
+	local baitSet, baitSetCount = {}, -1
+	local function GetBaitSet()
+		local infoBait = Info and Info:FindFirstChild("Bait")
+		if infoBait then
+			local children = infoBait:GetChildren()
+			if #children ~= baitSetCount then
+				baitSet = {}
+				for _, c in ipairs(children) do
+					baitSet[c.Name] = true
+				end
+				baitSetCount = #children
+			end
+		end
+		return baitSet
+	end
+
+	local function GetBestOwnedBait()]],
+	},
+	{
+		old = [[		if not pData then
+			return nil
+		end
+		local infoBait = Info and Info:FindFirstChild("Bait")
+		if not infoBait then
+			return nil
+		end
+]],
+		new = [[		if not pData then
+			return nil
+		end
+		local set = GetBaitSet()
+		if next(set) == nil then
+			return nil
+		end
+]],
+	},
+	{
+		old = [[
+
+		local function consider(rawName, count, inst, src)
+			local c = tonumber(count) or 0
 			if c > 0 then
 				local clean = CleanBaitName(rawName)
 				if infoBait:FindFirstChild(clean) then
 					local luck = GetBaitLuck(clean)
 					if luck > bestLuck then
-						bestLuck = luck]],
-		new = [[			local c = tonumber(count) or 0
-			if c > 0 then
-				local clean = CleanBaitName(rawName)
-				local baitMod = infoBait:FindFirstChild(clean)
-				local allowed = baitMod ~= nil
-				if allowed and Config.EquipBuyableOnly then
-					local d = GetModuleData(baitMod)
-					if d and d.Ingredient then
-						allowed = false
+						bestLuck = luck
+						bestName = clean
+						bestRawName = rawName
+						bestCount = c
+						bestSource = src
+						bestInst = inst
+					elseif not bestName then
+						bestName = clean
+						bestRawName = rawName
+						bestCount = c
+						bestSource = src
+						bestInst = inst
 					end
 				end
-				if allowed then
-					local luck = GetBaitLuck(clean)
-					if luck > bestLuck then
-						bestLuck = luck]],
+			end
+		end
+]],
+		new = [[
+
+		local function consider(rawName, count, inst, src)
+			local c = tonumber(count) or 0
+			if c <= 0 then
+				return
+			end
+			local clean = CleanBaitName(rawName)
+			if not set[clean] then
+				return
+			end
+			local luck = GetBaitLuck(clean)
+			if luck > bestLuck then
+				bestLuck = luck
+				bestName = clean
+				bestRawName = rawName
+				bestCount = c
+				bestSource = src
+				bestInst = inst
+			end
+		end
+]],
+	},
+	{
+		old = [[		local invFolder = pData:FindFirstChild("Inventory")
+		if invFolder then
+			for _, child in ipairs(invFolder:GetChildren()) do
+				local clean = CleanBaitName(child.Name)
+				if infoBait:FindFirstChild(clean) then
+					local cnt = GetSafeItemCount(child)
+					if cnt <= 0 then
+						cnt = 1]],
+		new = [[		local invFolder = pData:FindFirstChild("Inventory")
+		if invFolder then
+			for _, child in ipairs(invFolder:GetChildren()) do
+				-- Loc nhanh: lay phan truoc dau "|", bo qua ngay neu khong phai ten mon moi
+				local base = string.match(child.Name, "^[^|]*") or child.Name
+				if not set[base] and (string.find(base, "^%s") or string.find(base, "%s$")) then
+					base = (string.gsub(base, "^%s*(.-)%s*$", "%1"))
+				end
+				if set[base] then
+					local cnt = GetSafeItemCount(child)
+					if cnt <= 0 then
+						cnt = 1]],
+	},
+	{
+		old = [[	end
+
+	local lastEquipTime = 0
+
+	function StepAutoEquipBestBait(force)
+		if not Config.AutoEquipBestBait and not force then
+			return
+		end
+		local now = os.clock()
+		if not force and now - lastEquipTime < 2 then
+			return
+		end
+
+		local bestBait, bestRaw, bestLuck, bestCount = GetBestOwnedBait()
+		if not bestBait or bestCount <= 0 then
+			if force then
+				pcall(function()
+					Fluent:Notify({]],
+		new = [[	end
+
+	local lastEquipTime = 0
+	local lastBestCheck = 0
+	local bestCache = { name = nil, tick = 0 }
+
+	-- Gui lenh trang bi (RemoteFunction hoac RemoteEvent) + thu lai 1 lan neu o hotbar van rong
+	local function FireEquip(baitName)
+		local ev = EquipBaitEvent
+		if not ev then
+			return
+		end
+		local function send()
+			pcall(function()
+				if ev:IsA("RemoteEvent") then
+					ev:FireServer(baitName)
+				else
+					ev:InvokeServer(baitName)
+				end
+			end)
+		end
+		send()
+		task.delay(0.3, function()
+			local checkEq = GetEquippedBaitName()
+			if GetSlot2Quantity() <= 0 and (not checkEq or string.lower(checkEq) ~= string.lower(baitName)) then
+				send()
+			end
+		end)
+	end
+
+	function StepAutoEquipBestBait(force)
+		if not Config.AutoEquipBestBait and not force then
+			return
+		end
+		local now = os.clock()
+		if not force and now - lastBestCheck < 2 then
+			return
+		end
+		lastBestCheck = now
+
+		-- Duong nhanh: dang cam dung mon tot nhat da biet (con so luong) thi khong can quet lai
+		if not force and bestCache.name and now - bestCache.tick < 8 then
+			if GetEquippedBaitName() == bestCache.name and GetSlot2Quantity() > 0 then
+				return
+			end
+		end
+
+		local bestBait, bestRaw, bestLuck, bestCount = GetBestOwnedBait()
+		if not bestBait or bestCount <= 0 then
+			bestCache.name = nil
+			if force then
+				pcall(function()
+					Fluent:Notify({]],
+	},
+	{
+		old = [[			end
+			return
+		end
+
+		local curEquipped = GetEquippedBaitName()
+		local curQty = GetSlot2Quantity()
+
+		if not force and curEquipped == bestBait and curQty > 0 then
+			return
+		end
+
+		lastEquipTime = now
+		local ev = EquipBaitEvent
+			or (Events and Events:FindFirstChild("EquipBait"))
+			or (Events and Events:WaitForChild("EquipBait", 9e9))
+		if ev then
+			pcall(function()
+				if ev:IsA("RemoteFunction") then
+					ev:InvokeServer(bestBait)
+				elseif ev:IsA("RemoteEvent") then
+					ev:FireServer(bestBait)
+				else
+					ev:InvokeServer(bestBait)
+				end
+			end)
+
+			task.delay(0.3, function()
+				local checkEq = GetEquippedBaitName()
+				local checkQ = GetSlot2Quantity()
+				if checkQ <= 0 and checkEq ~= bestBait then
+					pcall(function()
+						if ev:IsA("RemoteFunction") then
+							ev:InvokeServer(bestBait)
+						elseif ev:IsA("RemoteEvent") then
+							ev:FireServer(bestBait)
+						else
+							ev:InvokeServer(bestBait)
+						end
+					end)
+				end
+			end)
+		end
+
+		pcall(function()
+			Fluent:Notify({]],
+		new = [[			end
+			return
+		end
+		bestCache.name = bestBait
+		bestCache.tick = now
+
+		if not force and GetEquippedBaitName() == bestBait and GetSlot2Quantity() > 0 then
+			return
+		end
+
+		lastEquipTime = now
+		FireEquip(bestBait)
+
+		pcall(function()
+			Fluent:Notify({]],
+	},
+	{
+		old = [[		if not force and now - lastEquipSelectedTime < 2 then
+			return
+		end
+
+		local targetBait = Config.SelectedEquipBait
+		if not targetBait or targetBait == "" then]],
+		new = [[		if not force and now - lastEquipSelectedTime < 2 then
+			return
+		end
+		lastEquipSelectedTime = now
+
+		local targetBait = Config.SelectedEquipBait
+		if not targetBait or targetBait == "" then]],
+	},
+	{
+		old = [[			return
+		end
+
+		lastEquipSelectedTime = now
+		local ev = EquipBaitEvent
+			or (Events and Events:FindFirstChild("EquipBait"))
+			or (Events and Events:WaitForChild("EquipBait", 9e9))
+		if ev then
+			pcall(function()
+				if ev:IsA("RemoteFunction") then
+					ev:InvokeServer(ownedBait)
+				elseif ev:IsA("RemoteEvent") then
+					ev:FireServer(ownedBait)
+				else
+					ev:InvokeServer(ownedBait)
+				end
+			end)
+
+			task.delay(0.3, function()
+				local checkEq = GetEquippedBaitName()
+				local checkQ = GetSlot2Quantity()
+				if checkQ <= 0 and (not checkEq or string.lower(checkEq) ~= string.lower(ownedBait)) then
+					pcall(function()
+						if ev:IsA("RemoteFunction") then
+							ev:InvokeServer(ownedBait)
+						elseif ev:IsA("RemoteEvent") then
+							ev:FireServer(ownedBait)
+						else
+							ev:InvokeServer(ownedBait)
+						end
+					end)
+				end
+			end)
+		end
+
+		pcall(function()
+			Fluent:Notify({]],
+		new = [[			return
+		end
+
+		FireEquip(ownedBait)
+
+		pcall(function()
+			Fluent:Notify({]],
+	},
+	{
+		old = [[
+
+	LocalPlayer.CharacterAdded:Connect(function()
+		lastEquipTime = 0
+		lastEquipSelectedTime = 0
+	end)
+end)()
+]],
+		new = [[
+
+	LocalPlayer.CharacterAdded:Connect(function()
+		lastEquipTime = 0
+		lastBestCheck = 0
+		lastEquipSelectedTime = 0
+		bestCache.name = nil
+	end)
+end)()
+]],
 	},
 	{
 		old = [[		local list = {}
@@ -833,29 +1368,6 @@ local RemotesFolder = ReplicatedStorage:FindFirstChild("Remotes")]],
 				StepAutoFarmIsland(LocalPlayer.Character)
 			end
 		end,]],
-	},
-	{
-		old = [[			Config.SelectedEquipBait = allBaitsList[1]
-		end
-
-		AutoEquipBestBaitToggleObj = Tabs.Main:AddToggle("AutoEquipBestBaitToggle", {
-			Title = "Auto Equip Best Bait",
-			Default = Config.AutoEquipBestBait,]],
-		new = [[			Config.SelectedEquipBait = allBaitsList[1]
-		end
-
-		Tabs.Main:AddToggle("EquipBuyableOnlyToggle", {
-			Title = "Equip Buyable Bait Only",
-			Default = Config.EquipBuyableOnly,
-			Callback = function(Value)
-				Config.EquipBuyableOnly = Value
-				SaveConfig()
-			end,
-		})
-
-		AutoEquipBestBaitToggleObj = Tabs.Main:AddToggle("AutoEquipBestBaitToggle", {
-			Title = "Auto Equip Best Bait",
-			Default = Config.AutoEquipBestBait,]],
 	},
 	{
 		old = [[		end
