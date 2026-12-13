@@ -9,7 +9,7 @@ local FULL_URL = "https://raw.githubusercontent.com/Noyaoehs/heavyweight-fishing
 
 -- Khi cac doan va khong khop: "original" = chay ban goc thuan (co cap nhat cua tac gia, mat chuc nang cua may)
 --                            "full"     = chay ban day du cu cua may (con chuc nang, khong co cap nhat moi)
-local FALLBACK = "original"
+local FALLBACK = "full"
 
 if not game:IsLoaded() then
 	game.Loaded:Wait()
